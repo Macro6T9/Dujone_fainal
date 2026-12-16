@@ -15,22 +15,33 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
-      - name: Find project folder
+      - name: Unzip uploaded zip and find project
+        shell: bash
         run: |
-          F=$(find . -maxdepth 3 -name setup.js -not -path "*/node_modules/*" | head -1)
+          set -e
+          shopt -s nullglob
+          for z in *.zip */*.zip; do
+            echo "Unzipping $z"
+            mkdir -p unpacked
+            unzip -o -q "$z" -d unpacked
+          done
+          F=$(find . -maxdepth 5 -name setup.js -not -path "*/node_modules/*" | head -1)
           if [ -z "$F" ]; then
-            echo "ERROR: setup.js not found. Upload all project files."
-            ls -R . | head -60
+            echo "ERROR: setup.js not found. Repo files:"
+            find . -maxdepth 3 -not -path "./.git/*" | head -80
             exit 1
           fi
-          D=$(dirname "$F")
+          D=$(cd "$(dirname "$F")" && pwd)
           echo "PROJECT_DIR=$D" >> "$GITHUB_ENV"
           echo "Project folder: $D"
           ls -la "$D"
+          for need in package.json src/index.original.html native signing; do
+            test -e "$D/$need" || { echo "ERROR: missing $need in project"; exit 1; }
+          done
 
       - uses: actions/setup-node@v4
         with:
