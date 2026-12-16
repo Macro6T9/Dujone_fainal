@@ -19,6 +19,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Find project folder
+        run: |
+          F=$(find . -maxdepth 3 -name setup.js -not -path "*/node_modules/*" | head -1)
+          if [ -z "$F" ]; then
+            echo "ERROR: setup.js not found. Upload all project files."
+            ls -R . | head -60
+            exit 1
+          fi
+          D=$(dirname "$F")
+          echo "PROJECT_DIR=$D" >> "$GITHUB_ENV"
+          echo "Project folder: $D"
+          ls -la "$D"
+
       - uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -37,22 +50,25 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-${{ runner.os }}-${{ hashFiles('package.json') }}
+          key: gradle-${{ runner.os }}-${{ hashFiles('**/package.json') }}
           restore-keys: gradle-${{ runner.os }}-
 
       - name: Install dependencies
+        working-directory: ${{ env.PROJECT_DIR }}
         run: npm install --no-audit --no-fund
 
       - name: Create Android project (setup.js)
+        working-directory: ${{ env.PROJECT_DIR }}
         run: node setup.js
 
       - name: Build APK
-        working-directory: android
+        working-directory: ${{ env.PROJECT_DIR }}/android
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon --stacktrace
 
       - name: Rename APK
+        working-directory: ${{ env.PROJECT_DIR }}
         run: |
           APK=android/app/build/outputs/apk/debug/app-debug.apk
           test -f "$APK"
@@ -63,11 +79,12 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: dujone-debug-apk
-          path: dujone.apk
+          path: ${{ env.PROJECT_DIR }}/dujone.apk
           if-no-files-found: error
 
       - name: Put APK in latest release
         continue-on-error: true
+        working-directory: ${{ env.PROJECT_DIR }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
